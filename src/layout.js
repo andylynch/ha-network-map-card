@@ -112,7 +112,7 @@ export function radialLayout(nodes, opts = {}) {
       members.push(id);
       for (const k of kids.get(id) || []) stack.push(k);
     }
-    relax(pos, members, c.id, opts.links || [], kids, ring * 1.1);
+    relax(pos, members, c.id, opts.links || [], kids, ring * 1.3);
   }
 
   for (const id of Object.keys(pos)) pos[id] = { x: Math.round(pos[id].x), y: Math.round(pos[id].y) };
@@ -142,7 +142,7 @@ function relax(pos, members, pin, links, kids, len) {
   const springs = [];
   for (const id of members) for (const k of kids.get(id) || []) springs.push([id, k, 1]);
   for (const l of links) {
-    if (set.has(l.a) && set.has(l.b)) springs.push([l.a, l.b, 0.15 + 0.6 * Math.min(l.lqi || 0, 255) / 255]);
+    if (set.has(l.a) && set.has(l.b)) springs.push([l.a, l.b, 0.03 + 0.07 * Math.min(l.lqi || 0, 255) / 255]); // weak: parent links shape it
   }
   const ids = members.slice();
   const n = ids.length;

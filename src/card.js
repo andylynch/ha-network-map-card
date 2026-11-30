@@ -3,7 +3,7 @@
 import { LAYERS, fromHass, buildGraph } from './model.js';
 import { radialLayout } from './layout.js';
 
-const VERSION = '0.1.7';
+const VERSION = '0.1.8';
 const LAYER_LABEL = { ip: 'IP', hubs: 'Hubs', zigbee: 'Zigbee', thread: 'Thread', stale: 'Stale' };
 const DEFAULT_LAYERS = ['ip', 'hubs', 'zigbee', 'thread'];
 const SMALL = new Set(['zb-end', 'zb', 'zb-router', 'hub-child', 'matter', 'stale']);
@@ -340,7 +340,7 @@ class NetworkMapCard extends HTMLElement {
       `${line('wired', COLORS.ip)}wired`,
       `${line('wireless', COLORS.ip)}Wi-Fi`,
       `${line('radio', COLORS.zigbee)}radio link`,
-      `${line('mesh', COLORS.zigbee)}mesh neighbour`,
+      `${line('mesh', COLORS.zigbee)}mesh neighbour (click a node)`,
       `${line('assumed', COLORS.ip)}assumed`,
       `${ring}bridge between networks`,
     ].map((s) => `<span>${s}</span>`).join('');
@@ -412,6 +412,8 @@ class NetworkMapCard extends HTMLElement {
     let labels = '';
     for (const e of this._graph.edges) {
       if (!vis.has(e.a) || !vis.has(e.b) || !this._layers.has(e.layer)) continue;
+      // Mesh neighbour links only for the selected node; all of them at once is a hairball.
+      if (e.style === 'mesh' && !(this._sel && (e.a === this._sel || e.b === this._sel))) continue;
       const a = this._pos(e.a);
       const b = this._pos(e.b);
       const hi = this._sel && (e.a === this._sel || e.b === this._sel);
@@ -421,7 +423,7 @@ class NetworkMapCard extends HTMLElement {
       }
       const op = e.style === 'mesh' && e.lqi != null ? ` style="opacity:${hi ? 1 : (0.15 + Math.min(e.lqi, 255) / 255 * 0.5).toFixed(2)}"` : '';
       edges += `<line class="e ${e.style}${hi ? ' hi' : ''}" x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${COLORS[e.layer] || COLORS.ip}"${op}/>`;
-      if (e.label && e.tree) {
+      if (e.label && e.tree && e.layer !== 'zigbee') {
         labels += `<text class="e-lbl" x="${(a.x + b.x) / 2}" y="${(a.y + b.y) / 2 - 3}" text-anchor="middle">${esc(e.label)}</text>`;
       }
     }
