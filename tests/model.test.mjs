@@ -80,10 +80,12 @@ test('Zigbee without a scan is a star with assumed links', () => {
   const s = graphOf(h, { z2mMap: null });
   const coord = s.nodes.find((n) => n.kind === 'zb-coord');
   assert.equal(coord.parent, 'mac:02:00:00:00:00:02');
-  const zb = s.nodes.filter((n) => n.layer === 'zigbee' && n !== coord);
+  const zb = s.nodes.filter((n) => n.id.startsWith('zb:') && n !== coord);
   assert.equal(zb.length, 3);
   assert.ok(zb.every((n) => n.parent === coord.id && n.link.type === 'assumed'));
-  assert.equal(s.nodes.find((n) => n.id === 'zb:0x00124b0000000009').orphan, true);
+  const ghost = s.nodes.find((n) => n.id === 'zb:0x00124b0000000009');
+  assert.equal(ghost.orphan, true);
+  assert.equal(ghost.layer, 'stale');
   assert.equal(s.nodes.find((n) => n.id === 'zb:0x00124b0000000002').kind, 'zb-router');
 });
 
@@ -133,4 +135,21 @@ test('empty hass still gives a graph', () => {
   assert.ok(e.nodes.some((n) => n.kind === 'router'));
   assert.ok(e.nodes.some((n) => n.kind === 'ha'));
   assert.ok(e.notes.length >= 2);
+});
+
+test('mesh-wide device list is dropped when per-node lists exist', () => {
+  const h2 = structuredClone(h);
+  h2.states['sensor.mesh_online_devices'] = { state: '1', attributes: { devices: [
+    { name: 'Laptop', mac: '02:00:00:00:00:20', type: 'wireless', parent_name: 'Mesh Router' },
+  ] } };
+  const g2 = graphOf(h2);
+  assert.equal(g2.nodes.filter((n) => n.kind === 'router').length, 1);
+});
+
+test('UUID names from the router are ignored', () => {
+  const h2 = structuredClone(h);
+  h2.states['sensor.mesh_connected_devices'].attributes.devices.push(
+    { name: '258d576b-33f9-405c-817a-0114ec1341eb', mac: '02:00:00:00:00:77', type: 'wired' });
+  const n = graphOf(h2).nodes.find((x) => x.id === 'mac:02:00:00:00:00:77');
+  assert.equal(n.label, '02:00:00:00:00:77');
 });

@@ -24,6 +24,9 @@ const isLocalAdmin = (mac) => (parseInt(mac.slice(0, 2), 16) & 2) === 2;
 const first5 = (mac) => (mac ? mac.slice(0, 14) : null);
 const IP_RE = /^\d{1,3}(\.\d{1,3}){3}$/;
 const lc = (s) => (s == null ? '' : String(s).toLowerCase());
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// Routers name unknown devices with UUIDs; treat those as no name.
+const realName = (s) => (s && !UUID_RE.test(String(s)) ? s : undefined);
 const stripLocal = (s) => lc(s).replace(/\.$/, '').replace(/\.local$/, '');
 
 export function deviceName(d) {
@@ -94,6 +97,8 @@ export function fromHass(hass, extras = {}) {
     if (Array.isArray(a.devices) && a.devices.some((d) => d && d.mac && d.type)) {
       if (cfg.router_sensors && !cfg.router_sensors.includes(eid)) continue;
       routers.push({
+        // Mesh-wide lists (Velop "online devices") tag each device with its node.
+        aggregate: a.devices.some((d) => d && d.parent_name),
         entity_id: eid,
         name: dev ? deviceName(dev) : a.friendly_name,
         model: dev && dev.model,
@@ -129,9 +134,12 @@ export function fromHass(hass, extras = {}) {
     x.uplinks.push({ band, bssid: a.bssid, ssid: a.ssid, signal: st.state });
   }
 
+  // Per-node lists say which node a device is on; a mesh-wide list only adds
+  // a fake "Mesh" router, so drop it when per-node lists exist.
+  const perNode = routers.filter((r) => !r.aggregate);
   return {
     config: cfg,
-    routers,
+    routers: perNode.length ? perNode : routers,
     extenders: [...extenders.values()],
     leases,
     devices: Object.values(devicesById),
@@ -263,7 +271,7 @@ export function buildGraph(input) {
           parent: routerIds[ri],
           link: { type: d.type === 'wired' ? 'wired' : 'wireless', band: d.band, rssi: d.rssi_dbm, mbps: d.negotiated_mbps },
         },
-        { router: d.name },
+        { router: realName(d.name) },
       );
     }
   });
@@ -280,7 +288,7 @@ export function buildGraph(input) {
       addClient(
         m,
         { ip: c.ip || undefined, parent: e.id, link: { type: 'wireless', band: c.band } },
-        { extender: c.name },
+        { extender: realName(c.name) },
       );
     }
   }
@@ -466,6 +474,9 @@ function buildZigbee(g, devs, z2m, ha) {
       device_id: r && r.id, parent: coordId, link: { type: 'assumed' },
       orphan: list.length > 0 && !list.some((x) => x.ieee === d.ieee) ? true : undefined,
     });
+    // Devices HA still lists but Zigbee2MQTT no longer has: stale, hidden by default.
+    const n = g.get(`zb:${d.ieee}`);
+    if (n.orphan) n.layer = 'stale';
   }
 
   const map = z2m.map;

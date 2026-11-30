@@ -3,8 +3,8 @@
 import { LAYERS, fromHass, buildGraph } from './model.js';
 import { radialLayout } from './layout.js';
 
-const VERSION = '0.1.0';
-const LAYER_LABEL = { ip: 'IP', hubs: 'Hubs', zigbee: 'Zigbee', thread: 'Thread', stale: 'Stale leases' };
+const VERSION = '0.1.4';
+const LAYER_LABEL = { ip: 'IP', hubs: 'Hubs', zigbee: 'Zigbee', thread: 'Thread', stale: 'Stale' };
 const DEFAULT_LAYERS = ['ip', 'hubs', 'zigbee', 'thread'];
 const SMALL = new Set(['zb-end', 'zb', 'zb-router', 'hub-child', 'matter', 'stale']);
 const RADIUS = {
@@ -61,6 +61,7 @@ svg.panning { cursor:grabbing; }
 .panel { position:absolute; top:8px; right:8px; width:250px; max-height:calc(100% - 16px); overflow:auto; font-size:12px;
   background:var(--card-background-color, #fff); border:1px solid var(--divider-color, #ddd); border-radius:8px; padding:10px; box-shadow:0 2px 8px rgba(0,0,0,.15); }
 .panel[hidden] { display:none; }
+.wrap.narrow .panel { top:auto; bottom:8px; left:8px; right:8px; width:auto; max-height:45%; }
 .panel h3 { margin:0 0 2px; font-size:14px; }
 .panel .sub { color:var(--secondary-text-color, #727272); margin-bottom:6px; }
 .panel table { border-collapse:collapse; width:100%; }
@@ -280,11 +281,18 @@ class NetworkMapCard extends HTMLElement {
     );
     this._graph = buildGraph(input);
     this._byId = new Map(this._graph.nodes.map((n) => [n.id, n]));
-    const root = this._graph.nodes.find((n) => n.kind === 'router');
-    this._auto = radialLayout(this._graph.nodes, { root: root && root.id });
+    this._relayout();
     this._paintHeader();
     this._render();
     if (!this._userView) this._fit();
+  }
+
+  // Lay out only what's visible, so hidden layers don't leave gaps.
+  _relayout() {
+    const vis = this._visible();
+    const nodes = this._graph.nodes.filter((n) => vis.has(n.id));
+    const root = nodes.find((n) => n.kind === 'router');
+    this._auto = radialLayout(nodes, { root: root && root.id });
   }
 
   // ------------------------------------------------------------ storage
@@ -310,7 +318,7 @@ class NetworkMapCard extends HTMLElement {
     this.shadowRoot.innerHTML = `<style>${CSS}</style>
       <ha-card class="card">
         <div class="hdr"></div>
-        <div class="wrap" style="height:${Number(h) || 520}px">
+        <div class="wrap" style="height:min(${Number(h) || 520}px, calc(100vh - 200px)); min-height:320px">
           <svg><g class="vp"><g class="edges"></g><g class="nodes"></g></g></svg>
           <div class="panel" hidden></div>
         </div>
@@ -452,6 +460,30 @@ class NetworkMapCard extends HTMLElement {
     return `<text class="${cls}" x="${cx * (r + 4)}" y="${cy * (r + 4)}" dominant-baseline="middle" text-anchor="${anchor}">${t}</text>`;
   }
 
+  // Glide the view so this node sits in the middle (zoom unchanged).
+  _centre(id) {
+    const rect = this._svg.getBoundingClientRect();
+    const p = this._pos(id);
+    const from = { ...this._view };
+    const narrow = rect.width < 600;
+    const open = !this._panel.hidden;
+    const freeW = rect.width - (open && !narrow ? this._panel.offsetWidth + 16 : 0);
+    const freeH = rect.height - (open && narrow ? this._panel.offsetHeight + 16 : 0);
+    const k = Math.max(from.k, 1.3); // close enough that small labels show
+    const to = { k, tx: freeW / 2 - p.x * k, ty: freeH / 2 - p.y * k };
+    this._userView = true;
+    cancelAnimationFrame(this._glide);
+    const t0 = performance.now();
+    const step = (t) => {
+      const u = Math.min(1, (t - t0) / 350);
+      const e = 1 - (1 - u) ** 3;
+      this._view = { k: from.k + (to.k - from.k) * e, tx: from.tx + (to.tx - from.tx) * e, ty: from.ty + (to.ty - from.ty) * e };
+      this._applyView();
+      if (u < 1) this._glide = requestAnimationFrame(step);
+    };
+    this._glide = requestAnimationFrame(step);
+  }
+
   _applyView() {
     const { k, tx, ty } = this._view;
     this._vp.setAttribute('transform', `translate(${tx},${ty}) scale(${k})`);
@@ -539,6 +571,7 @@ class NetworkMapCard extends HTMLElement {
         const l = layer.dataset.layer;
         if (this._layers.has(l)) this._layers.delete(l);
         else this._layers.add(l);
+        this._relayout();
         this._paintHeader();
         this._render();
         return;
@@ -618,6 +651,7 @@ class NetworkMapCard extends HTMLElement {
       else if (!drag.moved) {
         this._sel = drag.id && drag.id !== this._sel ? drag.id : null;
         this._render();
+        if (this._sel) this._centre(this._sel);
       }
       drag = null;
     };
@@ -639,6 +673,7 @@ class NetworkMapCard extends HTMLElement {
       { passive: false },
     );
     new ResizeObserver(() => {
+      this.shadowRoot.querySelector('.wrap').classList.toggle('narrow', svg.getBoundingClientRect().width < 600);
       if (!this._userView) this._fit();
     }).observe(svg);
   }

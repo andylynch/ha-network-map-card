@@ -40,7 +40,7 @@ Works best in a panel view.
 | --- | --- | --- |
 | `title` | `Network` | Card title |
 | `height` | `520` | Map height in px |
-| `layers` | `[ip, hubs, zigbee, thread]` | Layers shown at start (`stale` shows leases with no live device) |
+| `layers` | `[ip, hubs, zigbee, thread]` | Layers shown at start (`stale` shows leases with no live device, and Zigbee devices HA lists but Zigbee2MQTT no longer has) |
 | `ha_mac` / `ha_ip` | auto | Place the HA host if its DHCP hostname isn't `homeassistant` |
 | `router_sensors` | auto | Limit which connected-devices sensors count as routers |
 | `leases_sensor` | auto | The DHCP leases sensor to use |
