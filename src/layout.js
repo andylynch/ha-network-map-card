@@ -5,11 +5,16 @@
 const KIND_ORDER = ['router', 'extender', 'ha', 'client', 'hub', 'thread-br', 'stale', 'zb-coord', 'thread-net'];
 
 export function radius(depth, ring = 120) {
-  return depth === 0 ? 0 : ring * (0.9 + (depth - 1) * 1.05);
+  // Roomier inner rings (many LAN clients), tighter outer ones.
+  return depth === 0 ? 0 : Math.round(ring * 1.6 * depth ** 0.75);
 }
+
+// Big fan-outs (a 60-device Zigbee star) would otherwise take most of the circle.
+const DAMP = 0.6;
 
 export function radialLayout(nodes, opts = {}) {
   const ring = opts.ring || 120;
+  nodes = reroot(nodes, opts.root);
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const kids = new Map();
   const roots = [];
@@ -37,7 +42,7 @@ export function radialLayout(nodes, opts = {}) {
     if (visiting.has(id)) return 1; // cycle guard
     visiting.add(id);
     const k = kids.get(id) || [];
-    const v = k.length ? k.reduce((s, c) => s + w(c), 0) : 1;
+    const v = k.length ? Math.max(1, k.reduce((s, c) => s + w(c), 0) ** DAMP) : 1;
     visiting.delete(id);
     weight.set(id, v);
     return v;
@@ -71,4 +76,20 @@ export function radialLayout(nodes, opts = {}) {
   }
   place(main, 0, -Math.PI / 2, (3 * Math.PI) / 2);
   return pos;
+}
+
+// Lay out from `root` instead of the tree's own root: reverse the parent links
+// on the path up from it (e.g. put the router in the middle, Internet beside it).
+function reroot(nodes, root) {
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  if (!root || !byId.has(root)) return nodes;
+  const flip = new Map([[root, null]]);
+  let child = root;
+  let p = byId.get(root).parent;
+  while (p && byId.has(p) && !flip.has(p)) {
+    flip.set(p, child);
+    child = p;
+    p = byId.get(p).parent;
+  }
+  return nodes.map((n) => (flip.has(n.id) ? { ...n, parent: flip.get(n.id) } : n));
 }

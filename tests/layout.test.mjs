@@ -25,3 +25,10 @@ test('cycles and orphans do not hang or drop nodes', () => {
   const p = radialLayout(nodes);
   assert.ok(p.a && p.d);
 });
+
+test('reroot puts the chosen node in the middle and keeps every node', () => {
+  const p = radialLayout(g.nodes, { root: 'mac:02:00:00:00:01:01' });
+  assert.equal(Object.keys(p).length, g.nodes.length);
+  assert.deepEqual(p['mac:02:00:00:00:01:01'], { x: 0, y: 0 });
+  assert.notDeepEqual(p.internet, { x: 0, y: 0 });
+});

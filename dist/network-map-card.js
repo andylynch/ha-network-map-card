@@ -624,11 +624,16 @@ function buildThread(g, devs, thread, matterDiag, ha, routerId) {
 const KIND_ORDER = ['router', 'extender', 'ha', 'client', 'hub', 'thread-br', 'stale', 'zb-coord', 'thread-net'];
 
 function radius(depth, ring = 120) {
-  return depth === 0 ? 0 : ring * (0.9 + (depth - 1) * 1.05);
+  // Roomier inner rings (many LAN clients), tighter outer ones.
+  return depth === 0 ? 0 : Math.round(ring * 1.6 * depth ** 0.75);
 }
+
+// Big fan-outs (a 60-device Zigbee star) would otherwise take most of the circle.
+const DAMP = 0.6;
 
 function radialLayout(nodes, opts = {}) {
   const ring = opts.ring || 120;
+  nodes = reroot(nodes, opts.root);
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const kids = new Map();
   const roots = [];
@@ -656,7 +661,7 @@ function radialLayout(nodes, opts = {}) {
     if (visiting.has(id)) return 1; // cycle guard
     visiting.add(id);
     const k = kids.get(id) || [];
-    const v = k.length ? k.reduce((s, c) => s + w(c), 0) : 1;
+    const v = k.length ? Math.max(1, k.reduce((s, c) => s + w(c), 0) ** DAMP) : 1;
     visiting.delete(id);
     weight.set(id, v);
     return v;
@@ -692,6 +697,22 @@ function radialLayout(nodes, opts = {}) {
   return pos;
 }
 
+// Lay out from `root` instead of the tree's own root: reverse the parent links
+// on the path up from it (e.g. put the router in the middle, Internet beside it).
+function reroot(nodes, root) {
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  if (!root || !byId.has(root)) return nodes;
+  const flip = new Map([[root, null]]);
+  let child = root;
+  let p = byId.get(root).parent;
+  while (p && byId.has(p) && !flip.has(p)) {
+    flip.set(p, child);
+    child = p;
+    p = byId.get(p).parent;
+  }
+  return nodes.map((n) => (flip.has(n.id) ? { ...n, parent: flip.get(n.id) } : n));
+}
+
 // ---- src/card.js
 // <network-map-card>: a live map of the LAN, the hubs on it, and the Zigbee and
 // Thread networks they bridge to. Plain custom element, no framework.
@@ -716,7 +737,7 @@ const REFRESH_MS = 300000;
 
 const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const trunc = (s, n = 20) => (String(s).length > n ? `${String(s).slice(0, n - 1)}…` : String(s));
+const trunc = (s, n = 22) => (String(s).length > n ? `${String(s).slice(0, n - 1)}…` : String(s));
 
 const CSS = `
 :host { display:block; }
@@ -741,15 +762,15 @@ svg.panning { cursor:grabbing; }
 .e.assumed, .e.unknown { stroke-dasharray:1.5 3.5; opacity:.6; }
 .e.mesh { stroke-width:.8; opacity:.35; }
 .e.hi { opacity:1; stroke-width:2.4; }
-.e-lbl { font-size:9px; fill:var(--secondary-text-color, #727272); }
+.e-lbl { font-size:var(--fs-e, 10px); fill:var(--secondary-text-color, #727272); }
 .n { cursor:pointer; }
 .n circle.body { stroke:var(--card-background-color, #fff); stroke-width:1.5; }
 .n circle.ring { fill:none; stroke:var(--accent-color, #ff9800); stroke-width:2; stroke-dasharray:3 2; }
 .n.sel circle.body { stroke:var(--primary-text-color, #000); stroke-width:3; }
 .n.missing circle.body { opacity:.45; }
 .n.dim { opacity:.12; }
-.n text { font-size:10px; fill:var(--primary-text-color, #212121); paint-order:stroke;
-  stroke:var(--card-background-color, #fff); stroke-width:3px; stroke-linejoin:round; pointer-events:none; }
+.n text { font-size:var(--fs, 12px); fill:var(--primary-text-color, #212121); paint-order:stroke;
+  stroke:var(--card-background-color, #fff); stroke-width:var(--sw, 3px); stroke-linejoin:round; pointer-events:none; }
 .vp.far text.small { display:none; }
 .vp.far .e-lbl { display:none; }
 .panel { position:absolute; top:8px; right:8px; width:250px; max-height:calc(100% - 16px); overflow:auto; font-size:12px;
@@ -974,10 +995,11 @@ class NetworkMapCard extends HTMLElement {
     );
     this._graph = buildGraph(input);
     this._byId = new Map(this._graph.nodes.map((n) => [n.id, n]));
-    this._auto = radialLayout(this._graph.nodes);
+    const root = this._graph.nodes.find((n) => n.kind === 'router');
+    this._auto = radialLayout(this._graph.nodes, { root: root && root.id });
     this._paintHeader();
     this._render();
-    if (!this._fitted) this._fit();
+    if (!this._userView) this._fit();
   }
 
   // ------------------------------------------------------------ storage
@@ -1121,7 +1143,7 @@ class NetworkMapCard extends HTMLElement {
         ${n.bridge ? `<circle class="ring" r="${r + 4}"/>` : ''}
         <circle class="body" r="${r}" fill="${fillOf(n)}"/>
         <title>${esc(n.label)}${n.ip ? ` · ${esc(n.ip)}` : ''}</title>
-        <text class="${small}" y="${r + 11}" text-anchor="middle">${esc(trunc(n.label))}</text></g>`;
+        ${this._label(n, p, r, small)}</g>`;
     }
     this._vp.querySelector('.edges').innerHTML = edges + labels;
     this._vp.querySelector('.nodes').innerHTML = nodes;
@@ -1129,9 +1151,29 @@ class NetworkMapCard extends HTMLElement {
     this._paintPanel();
   }
 
+  // Label on the side facing away from the centre, so neighbours' labels fan out.
+  _label(n, p, r, cls) {
+    const len = Math.hypot(p.x, p.y);
+    const t = esc(trunc(n.label));
+    if (len < 1) return `<text class="${cls}" y="${r + 3}" dominant-baseline="hanging" text-anchor="middle">${t}</text>`;
+    const cx = p.x / len;
+    const cy = p.y / len;
+    if (Math.abs(cx) < 0.35) {
+      return cy > 0
+        ? `<text class="${cls}" y="${r + 3}" dominant-baseline="hanging" text-anchor="middle">${t}</text>`
+        : `<text class="${cls}" y="${-r - 3}" text-anchor="middle">${t}</text>`;
+    }
+    const anchor = cx > 0 ? 'start' : 'end';
+    return `<text class="${cls}" x="${cx * (r + 4)}" y="${cy * (r + 4)}" dominant-baseline="middle" text-anchor="${anchor}">${t}</text>`;
+  }
+
   _applyView() {
     const { k, tx, ty } = this._view;
     this._vp.setAttribute('transform', `translate(${tx},${ty}) scale(${k})`);
+    // Keep text the same size on screen whatever the zoom.
+    this._vp.style.setProperty('--fs', `${12 / k}px`);
+    this._vp.style.setProperty('--fs-e', `${10 / k}px`);
+    this._vp.style.setProperty('--sw', `${3 / k}px`);
     this._vp.classList.toggle('far', k < 1.15);
   }
 
@@ -1143,8 +1185,10 @@ class NetworkMapCard extends HTMLElement {
       const p = this._pos(id);
       x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y);
     }
-    const pad = 40;
-    const k = Math.min(rect.width / (x1 - x0 + 2 * pad), rect.height / (y1 - y0 + 2 * pad), 2);
+    // Labels are a fixed screen size, so pad in screen pixels (wider sideways for text).
+    const px = Math.min(130, rect.width * 0.2);
+    const py = 30;
+    const k = Math.min((rect.width - 2 * px) / Math.max(x1 - x0, 1), (rect.height - 2 * py) / Math.max(y1 - y0, 1), 2);
     this._view = { k, tx: rect.width / 2 - ((x0 + x1) / 2) * k, ty: rect.height / 2 - ((y0 + y1) / 2) * k };
     this._fitted = true;
     this._applyView();
@@ -1218,7 +1262,10 @@ class NetworkMapCard extends HTMLElement {
       if (act) {
         const a = act.dataset.act;
         if (a === 'scan') this._scan();
-        if (a === 'fit') this._fit();
+        if (a === 'fit') {
+          this._userView = false;
+          this._fit();
+        }
         if (a === 'reset') {
           this._custom = {};
           this._save('pos', {});
@@ -1274,6 +1321,7 @@ class NetworkMapCard extends HTMLElement {
           });
         }
       } else {
+        this._userView = true;
         this._view = { ...drag.view, tx: drag.view.tx + dx, ty: drag.view.ty + dy };
         this._applyView();
       }
@@ -1294,6 +1342,7 @@ class NetworkMapCard extends HTMLElement {
       'wheel',
       (ev) => {
         ev.preventDefault();
+        this._userView = true;
         const r = svg.getBoundingClientRect();
         const mx = ev.clientX - r.left;
         const my = ev.clientY - r.top;
@@ -1305,7 +1354,7 @@ class NetworkMapCard extends HTMLElement {
       { passive: false },
     );
     new ResizeObserver(() => {
-      if (!this._fitted) this._fit();
+      if (!this._userView) this._fit();
     }).observe(svg);
   }
 }
