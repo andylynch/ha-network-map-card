@@ -1,0 +1,69 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>network-map-card preview</title>
+<style>
+  body { font-family: Roboto, system-ui, sans-serif; background:#f0f0f0; margin:16px; }
+  body.dark { background:#111; --card-background-color:#1c1c1c; --primary-text-color:#e1e1e1; --secondary-text-color:#9b9b9b; --divider-color:#333; }
+  .bar { margin-bottom:8px; font-size:13px; }
+</style>
+</head>
+<body>
+<div class="bar">
+  Fixture: <a href="?">synthetic</a> · <a href="?src=local">local (private)</a> ·
+  <label><input type="checkbox" id="dark"> dark</label>
+</div>
+<network-map-card id="card"></network-map-card>
+<script type="module">
+  // A fake `hass` built from a fixture: states/devices/entities plus the
+  // WebSocket and MQTT answers the card asks for.
+  import '../dist/network-map-card.js';
+  const src = new URLSearchParams(location.search).get('src') === 'local'
+    ? '../fixtures-local/hass.json' : '../tests/fixtures/synthetic-hass.json';
+  const fx = await (await fetch(src)).json();
+  const x = fx.extras || {};
+  const subs = [];
+  const hass = {
+    states: fx.states, devices: fx.devices, entities: fx.entities,
+    async callWS(msg) {
+      switch (msg.type) {
+        case 'config_entries/get': return x.configEntries || [];
+        case 'thread/list_datasets': return { datasets: x.threadDatasets || [] };
+        case 'matter/node_diagnostics':
+          if (x.matterDiag && x.matterDiag[msg.device_id]) return x.matterDiag[msg.device_id];
+          throw new Error('not found');
+        default: throw new Error(`unknown ${msg.type}`);
+      }
+    },
+    async callService(domain, service, data) {
+      if (domain === 'mqtt' && data.topic.endsWith('/bridge/request/networkmap')) {
+        setTimeout(() => emit('zigbee2mqtt/bridge/response/networkmap',
+          x.z2mMap ? { data: { type: 'raw', routes: false, value: x.z2mMap }, status: 'ok' }
+                   : { status: 'error', error: 'no map in this fixture' }), 1200);
+      }
+    },
+    connection: {
+      async subscribeMessage(cb, msg) {
+        subs.push({ cb, msg });
+        if (msg.type === 'thread/discover_routers') {
+          (x.threadRouters || []).forEach((r, i) => setTimeout(() => cb({ type: 'router_discovered', key: `k${i}`, data: r }), 300 + i * 200));
+        }
+        if (msg.type === 'mqtt/subscribe' && msg.topic.endsWith('/bridge/devices') && x.z2mDevices) {
+          setTimeout(() => cb({ topic: msg.topic, payload: JSON.stringify(x.z2mDevices) }), 200);
+        }
+        return () => {};
+      },
+    },
+  };
+  function emit(topic, obj) {
+    for (const s of subs) if (s.msg.type === 'mqtt/subscribe' && s.msg.topic === topic) s.cb({ topic, payload: JSON.stringify(obj) });
+  }
+  const card = document.getElementById('card');
+  card.setConfig({ title: 'Network (preview)', height: 640, storage_key: `preview-${src}` });
+  card.hass = hass;
+  window.fakeHass = hass;
+  document.getElementById('dark').onchange = (e) => document.body.classList.toggle('dark', e.target.checked);
+</script>
+</body>
+</html>

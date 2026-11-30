@@ -1,0 +1,80 @@
+{
+  "_note": "Invented network for tests. All names, MACs and IPs are made up.",
+  "states": {
+    "sensor.mesh_connected_devices": {"state": "6", "attributes": {"friendly_name": "Mesh connected devices", "devices": [
+      {"name": "Laptop", "ip": "10.0.0.20", "mac": "02:00:00:00:00:20", "type": "wireless", "band": "5GHz", "rssi_dbm": -50, "negotiated_mbps": 866},
+      {"name": "Pi", "ip": "10.0.0.2", "mac": "02:00:00:00:00:02", "type": "wired", "negotiated_mbps": 1000},
+      {"name": "Phone-proxy", "ip": "10.0.0.31", "mac": "0a:11:22:b3:44:56", "type": "wireless", "band": "5GHz"},
+      {"name": "Extender-proxy", "ip": null, "mac": "0e:11:22:33:44:54", "type": "wireless", "band": "2.4GHz"},
+      {"name": "TV", "ip": "10.0.0.50", "mac": "02:00:00:00:00:50", "type": "wired"},
+      {"name": "Bridge box", "ip": "10.0.0.40", "mac": "02:00:00:00:00:40", "type": "wired"}
+    ]}},
+    "sensor.dhcp_leases": {"state": "5", "attributes": {"friendly_name": "DHCP leases", "leases": [
+      {"macAddress": "02:00:00:00:00:02", "ipAddress": "10.0.0.2", "hostName": "homeassistant"},
+      {"macAddress": "06:11:22:33:44:55", "ipAddress": "10.0.0.5", "hostName": "EXTENDER"},
+      {"macAddress": "02:00:00:00:00:50", "ipAddress": "10.0.0.50", "hostName": "Living-TV"},
+      {"macAddress": "0a:0b:0c:0d:0e:0f", "ipAddress": "10.0.0.60", "hostName": "GW-0A0B0C0D0E0F"},
+      {"macAddress": "02:00:00:00:00:99", "ipAddress": "10.0.0.99", "hostName": "old-thing", "expiration": "2026-01-01T00:00:00Z"}
+    ]}},
+    "sensor.extender_connected_clients": {"state": "1", "attributes": {"friendly_name": "Extender Connected clients", "clients": [
+      {"mac": "02:00:00:00:00:31", "name": "Phone", "ip": "10.0.0.31", "band": "5 GHz"}
+    ]}},
+    "sensor.extender_uplink_signal_5_ghz": {"state": "40", "attributes": {"friendly_name": "Extender Uplink signal 5 GHz", "ssid": "Home", "bssid": "02:00:00:00:01:03"}}
+  },
+  "devices": {
+    "dev-router": {"id": "dev-router", "name": "Mesh Router", "model": "MR1", "connections": [["mac", "02:00:00:00:01:01"]], "identifiers": [["upnp", "uuid:x"], ["upnp_host", "10.0.0.1"]], "via_device_id": null, "config_entries": []},
+    "dev-ext": {"id": "dev-ext", "name": "Extender", "model": "EX1", "connections": [["mac", "06:11:22:33:44:55"]], "identifiers": [["tplink_re200", "06:11:22:33:44:55"]], "via_device_id": null, "config_entries": []},
+    "dev-laptop": {"id": "dev-laptop", "name": "Work laptop", "connections": [["mac", "02:00:00:00:00:20"]], "identifiers": [["ping", "x"]], "via_device_id": null, "config_entries": []},
+    "dev-gw": {"id": "dev-gw", "name": "Gateway", "manufacturer": "IKEA of Sweden", "model": "E1526", "connections": [], "identifiers": [["tradfri", "gw1"]], "via_device_id": null, "config_entries": ["e-tradfri"]},
+    "dev-bulb1": {"id": "dev-bulb1", "name": "Hall bulb", "connections": [], "identifiers": [["tradfri", "gw1-1"]], "via_device_id": "dev-gw", "config_entries": ["e-tradfri"]},
+    "dev-bulb2": {"id": "dev-bulb2", "name": "Desk bulb", "connections": [], "identifiers": [["tradfri", "gw1-2"]], "via_device_id": "dev-gw", "config_entries": ["e-tradfri"]},
+    "dev-hk": {"id": "dev-hk", "name": "Heating bridge", "connections": [], "identifiers": [["homekit_controller:accessory-id", "aa"]], "via_device_id": null, "config_entries": ["e-hk"]},
+    "dev-trv": {"id": "dev-trv", "name": "Radiator", "connections": [], "identifiers": [["homekit_controller:accessory-id", "bb"]], "via_device_id": "dev-hk", "config_entries": ["e-hk"]},
+    "dev-z2m": {"id": "dev-z2m", "name": "Zigbee2MQTT Bridge", "connections": [], "identifiers": [["mqtt", "zigbee2mqtt_bridge_0x00124b0000000001"]], "via_device_id": null, "config_entries": ["e-mqtt"]},
+    "dev-zr": {"id": "dev-zr", "name": "Kitchen plug", "connections": [], "identifiers": [["mqtt", "zigbee2mqtt_0x00124b0000000002"]], "via_device_id": "dev-z2m", "config_entries": ["e-mqtt"]},
+    "dev-ze": {"id": "dev-ze", "name": "Door sensor", "connections": [], "identifiers": [["mqtt", "zigbee2mqtt_0x00124b0000000003"]], "via_device_id": "dev-z2m", "config_entries": ["e-mqtt"]},
+    "dev-zghost": {"id": "dev-zghost", "name": "Old remote", "connections": [], "identifiers": [["mqtt", "zigbee2mqtt_0x00124b0000000009"]], "via_device_id": "dev-z2m", "config_entries": ["e-mqtt"]},
+    "dev-matter": {"id": "dev-matter", "name": "Thread plug", "connections": [], "identifiers": [["matter", "m1"]], "via_device_id": null, "config_entries": ["e-matter"]},
+    "dev-matterwifi": {"id": "dev-matterwifi", "name": "Wi-Fi plug", "connections": [], "identifiers": [["matter", "m2"]], "via_device_id": null, "config_entries": ["e-matter"]},
+    "dev-hkexport": {"id": "dev-hkexport", "name": "HASS Bridge", "connections": [["mac", "02:00:00:00:00:20"]], "identifiers": [["homekit", "e", "homekit.bridge"]], "via_device_id": null, "config_entries": []}
+  },
+  "entities": {
+    "sensor.mesh_connected_devices": {"entity_id": "sensor.mesh_connected_devices", "device_id": "dev-router", "platform": "linksys_velop"},
+    "sensor.dhcp_leases": {"entity_id": "sensor.dhcp_leases", "device_id": null, "platform": "rest"},
+    "sensor.extender_connected_clients": {"entity_id": "sensor.extender_connected_clients", "device_id": "dev-ext", "platform": "tplink_re200"},
+    "sensor.extender_uplink_signal_5_ghz": {"entity_id": "sensor.extender_uplink_signal_5_ghz", "device_id": "dev-ext", "platform": "tplink_re200"}
+  },
+  "extras": {
+    "configEntries": [
+      {"entry_id": "e-tradfri", "domain": "tradfri", "title": "10.0.0.61"},
+      {"entry_id": "e-hk", "domain": "homekit_controller", "title": "10.0.0.40"},
+      {"entry_id": "e-mqtt", "domain": "mqtt", "title": "Mosquitto broker"},
+      {"entry_id": "e-matter", "domain": "matter", "title": "Matter"}
+    ],
+    "z2mDevices": [
+      {"ieee_address": "0x00124b0000000001", "type": "Coordinator", "friendly_name": "Coordinator"},
+      {"ieee_address": "0x00124b0000000002", "type": "Router", "friendly_name": "kitchen_plug"},
+      {"ieee_address": "0x00124b0000000003", "type": "EndDevice", "friendly_name": "door_sensor"}
+    ],
+    "z2mMap": {
+      "nodes": [],
+      "links": [
+        {"source": {"ieeeAddr": "0x00124b0000000002"}, "target": {"ieeeAddr": "0x00124b0000000001"}, "lqi": 200, "relationship": 1},
+        {"source": {"ieeeAddr": "0x00124b0000000001"}, "target": {"ieeeAddr": "0x00124b0000000002"}, "lqi": 180, "relationship": 0},
+        {"source": {"ieeeAddr": "0x00124b0000000003"}, "target": {"ieeeAddr": "0x00124b0000000002"}, "lqi": 150, "relationship": 1},
+        {"source": {"ieeeAddr": "0x00124b0000000003"}, "target": {"ieeeAddr": "0x00124b0000000001"}, "lqi": 30, "relationship": 2}
+      ]
+    },
+    "threadDatasets": [
+      {"dataset_id": "d1", "network_name": "home-thread", "extended_pan_id": "AAAAAAAAAAAAAAAA", "channel": 15, "preferred": true, "source": "OpenThread Border Router", "tlv": "SECRET-SHOULD-NOT-APPEAR"},
+      {"dataset_id": "d2", "network_name": "phone-thread", "extended_pan_id": "BBBBBBBBBBBBBBBB", "channel": 25, "preferred": false, "source": "iOS"}
+    ],
+    "threadRouters": [
+      {"brand": "homeassistant", "vendor_name": "Home Assistant", "model_name": "OpenThread Border Router", "network_name": "home-thread", "extended_pan_id": "aaaaaaaaaaaaaaaa", "extended_address": "1111111111111111", "server": "homeassistant.local.", "addresses": ["10.0.0.2"]},
+      {"brand": "apple", "vendor_name": "Apple Inc.", "model_name": "AppleTV", "network_name": "phone-thread", "extended_pan_id": "bbbbbbbbbbbbbbbb", "extended_address": "2222222222222222", "server": "Living-TV.local.", "addresses": ["fd00::1"]}
+    ],
+    "matterDiag": {
+      "dev-matterwifi": {"network_type": "wifi", "mac_address": "02:00:00:00:00:50", "network_name": "Home"}
+    }
+  }
+}

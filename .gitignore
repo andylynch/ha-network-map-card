@@ -1,0 +1,6 @@
+fixtures-local/
+node_modules/
+.DS_Store
+*.iml
+.idea/
+.claude/
