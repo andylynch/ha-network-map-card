@@ -36,6 +36,10 @@
     "dev-zghost": {"id": "dev-zghost", "name": "Old remote", "connections": [], "identifiers": [["mqtt", "zigbee2mqtt_0x00124b0000000009"]], "via_device_id": "dev-z2m", "config_entries": ["e-mqtt"]},
     "dev-matter": {"id": "dev-matter", "name": "Thread plug", "connections": [], "identifiers": [["matter", "m1"]], "via_device_id": null, "config_entries": ["e-matter"]},
     "dev-matterwifi": {"id": "dev-matterwifi", "name": "Wi-Fi plug", "connections": [], "identifiers": [["matter", "m2"]], "via_device_id": null, "config_entries": ["e-matter"]},
+    "dev-cloud": {"id": "dev-cloud", "name": "Cloud Hub", "connections": [], "identifiers": [["cloudthing", "x"]], "via_device_id": null, "config_entries": []},
+    "dev-room": {"id": "dev-room", "name": "Room", "connections": [], "identifiers": [["cloudthing", "r"]], "via_device_id": "dev-cloud", "config_entries": []},
+    "dev-bot": {"id": "dev-bot", "name": "Bot", "entry_type": "service", "connections": [], "identifiers": [["telegram_bot", "1"]], "via_device_id": null, "config_entries": []},
+    "dev-chat": {"id": "dev-chat", "name": "Chat", "connections": [], "identifiers": [["telegram_bot", "2"]], "via_device_id": "dev-bot", "config_entries": []},
     "dev-hkexport": {"id": "dev-hkexport", "name": "HASS Bridge", "connections": [["mac", "02:00:00:00:00:20"]], "identifiers": [["homekit", "e", "homekit.bridge"]], "via_device_id": null, "config_entries": []}
   },
   "entities": {

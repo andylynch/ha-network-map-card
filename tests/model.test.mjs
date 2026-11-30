@@ -153,3 +153,7 @@ test('UUID names from the router are ignored', () => {
   const n = graphOf(h2).nodes.find((x) => x.id === 'mac:02:00:00:00:00:77');
   assert.equal(n.label, '02:00:00:00:00:77');
 });
+
+test('virtual parents (cloud hubs, service devices) are not drawn as hubs', () => {
+  for (const id of ['dev:dev-cloud', 'dev:dev-room', 'dev:dev-bot', 'dev:dev-chat']) assert.equal(node(id), undefined, id);
+});

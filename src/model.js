@@ -361,7 +361,7 @@ export function buildGraph(input) {
 
   for (const [hubId, kids] of children) {
     const h = devById.get(hubId);
-    if (!h || isZ2mBridge(h) || VIRTUAL_DOMAINS.has(h._domain)) continue;
+    if (!h || isZ2mBridge(h) || VIRTUAL_DOMAINS.has(h._domain) || h.entry_type === 'service') continue;
     if (h._domain === 'mqtt' || h._domain === 'zha') continue; // Zigbee handled below
     let at = g.find((n) => n.device_id === h.id);
     if (!at) {
@@ -379,12 +379,9 @@ export function buildGraph(input) {
       }
       if (at.kind === 'stale') Object.assign(at, { kind: 'client', layer: 'ip' });
     } else {
-      at = g.add({
-        id: `dev:${h.id}`, label: deviceName(h), kind: 'hub', layer: 'hubs', hub: true,
-        sub: [h.manufacturer, h.model].filter(Boolean).join(' '), device_id: h.id,
-        parent: routerIds[0], link: { type: 'unknown' },
-      });
-      g.notes.push(`${deviceName(h)}: IP not found, placed under the router.`);
+      // Not found on the network: an integration's virtual parent (a cloud
+      // account, a bot), not a box on the LAN. Leave it off the map.
+      continue;
     }
     for (const k of kids) {
       g.add({

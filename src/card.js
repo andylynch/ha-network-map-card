@@ -3,7 +3,7 @@
 import { LAYERS, fromHass, buildGraph } from './model.js';
 import { radialLayout } from './layout.js';
 
-const VERSION = '0.1.4';
+const VERSION = '0.1.7';
 const LAYER_LABEL = { ip: 'IP', hubs: 'Hubs', zigbee: 'Zigbee', thread: 'Thread', stale: 'Stale' };
 const DEFAULT_LAYERS = ['ip', 'hubs', 'zigbee', 'thread'];
 const SMALL = new Set(['zb-end', 'zb', 'zb-router', 'hub-child', 'matter', 'stale']);
@@ -292,7 +292,8 @@ class NetworkMapCard extends HTMLElement {
     const vis = this._visible();
     const nodes = this._graph.nodes.filter((n) => vis.has(n.id));
     const root = nodes.find((n) => n.kind === 'router');
-    this._auto = radialLayout(nodes, { root: root && root.id });
+    const links = this._graph.edges.filter((e) => e.style === 'mesh' && vis.has(e.a) && vis.has(e.b));
+    this._auto = radialLayout(nodes, { root: root && root.id, links });
   }
 
   // ------------------------------------------------------------ storage
